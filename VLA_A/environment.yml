@@ -1,0 +1,8 @@
+# VLA_A 的独立 conda 环境（不安装 RoboTwin / SAPIEN）
+# 真实算法在这里换成自己的依赖，例如 torch==2.x、transformers 等
+name: vla_a
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip

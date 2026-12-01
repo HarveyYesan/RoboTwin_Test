@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vla-b"
+version = "0.1.0"
+description = "Mock VLA_B algorithm (instruction-conditioned keyframe reach/grasp) for RoboTwin evaluation demos"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23"]
+
+[tool.setuptools.packages.find]
+include = ["vla_b*"]

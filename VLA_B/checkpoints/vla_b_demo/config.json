@@ -1,0 +1,9 @@
+{
+  "chunk_size": 20,
+  "keyframes": [
+    {"name": "reach", "offset": [0.0, 0.35, -0.25, 0.0, 0.3, 0.0], "gripper": 1.0, "steps": 40},
+    {"name": "grasp", "offset": [0.0, 0.35, -0.25, 0.0, 0.3, 0.0], "gripper": 0.0, "steps": 15},
+    {"name": "lift",  "offset": [0.0, 0.15, -0.10, 0.0, 0.1, 0.0], "gripper": 0.0, "steps": 30},
+    {"name": "home",  "offset": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],    "gripper": 1.0, "steps": 40}
+  ]
+}

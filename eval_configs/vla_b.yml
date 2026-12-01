@@ -1,0 +1,20 @@
+# RoboTwin 多任务调度配置（VLA_B）。由 scripts/run_eval.sh 传给
+# RoboTwin/scripts/eval_policy.sh multitask --config ...
+# 只允许这些字段：gpu_ids, jobs_per_gpu, num_workers, tasks, enable_remote,
+# policy_server_ip, policy_server_port。
+#
+# 本地模式：每个任务 = 1 个策略服务进程（vla_b 环境）+ 1 个仿真进程（robotwin 环境），
+# 跑完自动关闭。并行任务数 = GPU 数 × jobs_per_gpu。
+#
+# 两个算法要同时跑时，把 gpu_ids 分开，例如 vla_a: "0-3"，vla_b: "4-7"。
+gpu_ids: "0"
+jobs_per_gpu: 1
+num_workers: 1        # >1 会开启 batch 评测，本适配器不支持，保持 1
+enable_remote: false
+
+# 两份配置的 tasks 必须一致，才能公平对比（compare_results.py 会检查）。
+# 冒烟测试用 3 个任务；正式评测改为 env_cfg/eval/all_tasks.yml 中的全部 50 个任务。
+tasks:
+  - beat_block_hammer
+  - click_bell
+  - lift_pot

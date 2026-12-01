@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# 为一个算法创建独立的策略 conda 环境，并把适配器挂到 RoboTwin 的 XPolicyLab 下。
+#
+# 用法：
+#   export ROBOTWIN_ROOT=/path/to/RoboTwin
+#   bash scripts/setup_policy_env.sh VLA_A
+#   bash scripts/setup_policy_env.sh VLA_B
+#
+# 做的事情：
+#   1. 按 <ALGO>/environment.yml 创建 conda 环境（已存在则跳过）
+#   2. 在该环境中 pip install -e RoboTwin/XPolicyLab（只是轻量协议层，不装 RoboTwin/SAPIEN）
+#      以及 pip install -e <ALGO>（算法本身）
+#   3. 软链接 <ALGO>/adapter -> RoboTwin/XPolicyLab/policy/<ALGO>
+#   4. 在策略环境里实例化一次 Model，确认导入和 checkpoint 都正常
+set -euo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+load_algo "${1:-}"
+
+XPL_ROOT="${ROBOTWIN_ROOT}/XPolicyLab"
+[[ -f "${XPL_ROOT}/setup_policy_server.py" ]] || \
+    die "${XPL_ROOT} 不完整，先在 RoboTwin 下执行: git submodule update --init --recursive XPolicyLab"
+
+conda_init
+
+# 1. conda 环境
+if conda_env_exists "${POLICY_ENV}"; then
+    info "conda 环境 ${POLICY_ENV} 已存在，跳过创建"
+else
+    info "创建 conda 环境 ${POLICY_ENV}（${ALGO_DIR}/environment.yml）"
+    conda env create -n "${POLICY_ENV}" -f "${ALGO_DIR}/environment.yml"
+fi
+
+# 2. 安装 XPolicyLab + 算法
+conda_on "${POLICY_ENV}"
+info "在 ${POLICY_ENV} 中安装 XPolicyLab 和 ${ALGO}"
+python -m pip install -e "${XPL_ROOT}" -e "${ALGO_DIR}"
+
+# 3. 挂载适配器
+target="${XPL_ROOT}/policy/${ALGO}"
+if [[ -e "${target}" && ! -L "${target}" ]]; then
+    die "${target} 已存在且不是软链接，请先手动处理"
+fi
+ln -sfn "${ALGO_DIR}/adapter" "${target}"
+info "适配器已链接: ${target} -> ${ALGO_DIR}/adapter"
+
+# 不让软链接把 XPolicyLab 子模块弄“脏”（不影响功能，只是保持 git status 干净）
+if exclude_file="$(git -C "${XPL_ROOT}" rev-parse --git-path info/exclude 2>/dev/null)"; then
+    [[ "${exclude_file}" = /* ]] || exclude_file="${XPL_ROOT}/${exclude_file}"
+    mkdir -p "$(dirname "${exclude_file}")"
+    grep -qxF "policy/${ALGO}" "${exclude_file}" 2>/dev/null || echo "policy/${ALGO}" >> "${exclude_file}"
+fi
+
+# 4. 自检：在策略环境中加载模型（不需要 GPU，不需要 RoboTwin）
+info "自检：在 ${POLICY_ENV} 中加载 XPolicyLab.policy.${ALGO}.model.Model"
+python - "${ALGO}" "${CKPT_NAME}" "${ENV_CFG_TYPE}" "${ACTION_TYPE}" <<'PY'
+import importlib, sys
+algo, ckpt, env_cfg_type, action_type = sys.argv[1:5]
+Model = importlib.import_module(f"XPolicyLab.policy.{algo}.model").Model
+model = Model({"ckpt_name": ckpt, "env_cfg_type": env_cfg_type, "action_type": action_type})
+print(f"[OK] {algo} Model loaded, action keys = {list(model.schema)}")
+PY
+
+if conda_env_exists "${ROBOTWIN_ENV}"; then
+    info "完成。下一步: bash scripts/smoke_test.sh ${ALGO}"
+else
+    echo -e "\033[33m[WARN] 没找到 RoboTwin 环境 ${ROBOTWIN_ENV}，评测前请设置 ROBOTWIN_ENV\033[0m"
+fi

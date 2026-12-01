@@ -1,0 +1,8 @@
+# VLA_B 的独立 conda 环境（不安装 RoboTwin / SAPIEN）
+# 故意用和 VLA_A 不同的 Python 版本，演示两个算法依赖互不影响
+name: vla_b
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip

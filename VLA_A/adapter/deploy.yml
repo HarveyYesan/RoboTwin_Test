@@ -1,0 +1,18 @@
+# XPolicyLab deploy config for VLA_A.
+# Fields set to null are filled at launch by setup_eval_policy_server.sh
+# (--overrides port/host/bench_name/task_name/ckpt_name/env_cfg_type/seed/policy_name/action_type).
+policy_name: VLA_A
+protocol: ws
+host: localhost
+port: null
+bench_name: null
+task_name: null
+ckpt_name: null
+env_cfg_type: null
+seed: null
+action_type: null
+gpu_id: null
+eval_batch: false   # the adapter implements single-env update_obs/get_action only
+
+# ---- VLA_A-specific fields (read by adapter/model.py via model_cfg) ----
+chunk_size: null   # null = use chunk_size from the checkpoint config.json (10)

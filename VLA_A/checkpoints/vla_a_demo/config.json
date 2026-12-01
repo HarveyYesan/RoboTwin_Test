@@ -1,0 +1,8 @@
+{
+  "chunk_size": 10,
+  "period_steps": 80,
+  "amplitude": [0.25, 0.15, 0.15, 0.0, 0.2, 0.0],
+  "gripper_period_steps": 120,
+  "gripper_open": 1.0,
+  "gripper_close": 0.0
+}
