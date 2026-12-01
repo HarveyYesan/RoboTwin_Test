@@ -1,6 +1,13 @@
 # Copied from XPolicyLab policy/demo_policy/deploy.py (commit e17e8b0, Apache-2.0).
 # Used only by the offline EVAL_ENV_TYPE=debug client; RoboTwin's sim client has its own loop.
-from XPolicyLab.utils.action_chunks import validate_action_batch, validate_action_chunk
+try:
+    from XPolicyLab.utils.action_chunks import validate_action_batch, validate_action_chunk
+except ImportError:  # 旧版 XPolicyLab 没有 action_chunks：跳过校验，行为与旧版 demo_policy 相同
+    def validate_action_chunk(actions, TASK_ENV):
+        return len(actions)
+
+    def validate_action_batch(actions, batch_size, TASK_ENV):
+        return len(actions[0])
 
 
 def eval_one_episode(TASK_ENV, model_client):

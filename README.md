@@ -65,6 +65,10 @@ RoboTwin_Interface/
 三个 `.sh` 启动脚本原样复制自 XPolicyLab `policy/demo_policy/`，版本为 RoboTwin 当前锁定的提交
 `e17e8b0`。它们通过所在目录名推断 `policy_name`，所以两个算法可以共用同一份脚本。
 
+**版本兼容**：这三个脚本从 2026-08 起没有变过。`model.py` 只依赖所有版本都有的
+`get_robot_action_dim_info`，`deploy.py` 在旧版缺少 `action_chunks` 时会自动跳过校验，所以
+新旧版本的 XPolicyLab 都能用。`setup_policy_env.sh` 发现脚本和本机 `demo_policy` 不一致时会给出提示。
+
 ## 云端部署步骤
 
 ### 0. 前提

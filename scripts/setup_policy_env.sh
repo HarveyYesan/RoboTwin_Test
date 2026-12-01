@@ -50,6 +50,15 @@ if exclude_file="$(git -C "${XPL_ROOT}" rev-parse --git-path info/exclude 2>/dev
     grep -qxF "policy/${ALGO}" "${exclude_file}" 2>/dev/null || echo "policy/${ALGO}" >> "${exclude_file}"
 fi
 
+# 启动脚本是从 XPolicyLab demo_policy 复制的；与本机 XPolicyLab 版本不一致时提醒
+demo_dir="${XPL_ROOT}/policy/demo_policy"
+for f in eval.sh setup_eval_policy_server.sh setup_eval_env_client.sh; do
+    if [[ -f "${demo_dir}/${f}" ]] && ! diff -q <(sed '2,3d' "${ALGO_DIR}/adapter/${f}") "${demo_dir}/${f}" >/dev/null; then
+        echo -e "\033[33m[WARN] ${ALGO}/adapter/${f} 与本机 ${demo_dir}/${f} 不同（XPolicyLab 版本差异）。" \
+                "若后续启动报参数错误，用本机版本覆盖: cp ${demo_dir}/${f} ${ALGO_DIR}/adapter/${f}\033[0m"
+    fi
+done
+
 # 4. 自检：在策略环境中加载模型（不需要 GPU，不需要 RoboTwin）
 info "自检：在 ${POLICY_ENV} 中加载 XPolicyLab.policy.${ALGO}.model.Model"
 python - "${ALGO}" "${CKPT_NAME}" "${ENV_CFG_TYPE}" "${ACTION_TYPE}" <<'PY'

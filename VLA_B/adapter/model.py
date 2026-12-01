@@ -6,10 +6,14 @@
 
 import numpy as np
 from XPolicyLab.model_template import ModelTemplate
-from XPolicyLab.utils.process_data import get_robot_action_dim_info, get_robot_state_schema
+# 只用 get_robot_action_dim_info：它在所有 XPolicyLab 版本中都存在
+# （get_robot_state_schema 2026-11-19 才加入，旧版没有）
+from XPolicyLab.utils.process_data import get_robot_action_dim_info
 
 from vla_b import KeyframePolicy
 
+# RoboTwin aloha-agilex 双臂（env_cfg_type=arx_x5）的动作布局，顺序即打包顺序；
+# 这些 key 名在新旧 XPolicyLab 中一致
 EXPECTED_SCHEMA = {
     "left_arm_joint_state": 6,
     "left_ee_joint_state": 1,
@@ -33,10 +37,10 @@ class Model(ModelTemplate):
         if self.action_type != "joint":
             raise ValueError(f"VLA_B only supports action_type=joint, got {self.action_type!r}")
 
-        schema = get_robot_state_schema(self.action_type, get_robot_action_dim_info(self.env_cfg_type))
-        if dict(schema) != EXPECTED_SCHEMA:
-            raise ValueError(f"VLA_B expects a 6+1 dual-arm layout, got {dict(schema)} for {self.env_cfg_type}")
-        self.schema = schema
+        dim_info = get_robot_action_dim_info(self.env_cfg_type)
+        if list(dim_info["arm_dim"]) != [6, 6] or list(dim_info["ee_dim"]) != [1, 1]:
+            raise ValueError(f"VLA_B expects a 6+1 dual-arm layout, got {dim_info} for {self.env_cfg_type}")
+        self.schema = EXPECTED_SCHEMA
 
         self.model = KeyframePolicy.from_checkpoint(
             model_cfg["ckpt_name"], chunk_size=model_cfg.get("chunk_size")
