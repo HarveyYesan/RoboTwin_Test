@@ -190,6 +190,8 @@ python scripts/compare_results.py --robotwin-root $ROBOTWIN_ROOT --csv cmp.csv
 
 | 现象 | 处理 |
 |---|---|
+| `FileNotFoundError: '/usr/share/glvnd/egl_vendor.d'`（出现在 `import sapien` 时） | 这是 RoboTwin 使用的 sapien 3.0.0b1 的 bug，只要机器上没有这个目录就会出现。`run_eval.sh` 会自动设置 `__EGL_VENDOR_LIBRARY_FILENAMES` 绕过。直接调用 RoboTwin 自带的脚本时，需要手动设置：`export __EGL_VENDOR_LIBRARY_FILENAMES=$(python -c "import importlib.util,os;print(os.path.join(importlib.util.find_spec('sapien').submodule_search_locations[0],'vulkan_library','10_nvidia.json'))")` |
+| 仿真报 `vulkan` / `ErrorInitializationFailed` / 找不到 GPU | 驱动或 Vulkan 环境不完整，与两个算法无关。先单独运行 `python $ROBOTWIN_ROOT/scripts/test_render.py` 确认 RoboTwin 能正常渲染 |
 | `InvalidProxyStatus: proxy rejected connection: HTTP 403`，客户端一直 `[WAITING]` | 机器上设置了 `http_proxy` 或 `https_proxy`，websockets 把发往 localhost 的连接也交给了代理。本仓库的脚本会自动把本机地址加进 `no_proxy`；如果直接调用 RoboTwin 自带的脚本，需要先执行 `export no_proxy=localhost,127.0.0.1,::1 NO_PROXY=localhost,127.0.0.1,::1` |
 | `ModuleNotFoundError: vla_a` | 算法包没有装进策略环境，重新执行 `setup_policy_env.sh VLA_A` |
 | `XPolicyLab ... 不完整` | RoboTwin 下执行 `git submodule update --init --recursive XPolicyLab` |

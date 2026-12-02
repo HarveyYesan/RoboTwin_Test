@@ -22,6 +22,7 @@ conda_init
 conda_env_exists "${POLICY_ENV}" || die "策略环境 ${POLICY_ENV} 不存在"
 # 调度器本身在 RoboTwin 环境中运行（需要 yaml / rich）
 conda_on "${ROBOTWIN_ENV}"
+ensure_sapien_egl
 
 info "评测 ${ALGO}: config=${EVAL_CONFIG} ckpt=${CKPT_NAME} task_config=${TASK_CONFIG} seed=${SEED} test_num=${TEST_NUM}"
 exec bash "${ROBOTWIN_ROOT}/scripts/eval_policy.sh" multitask \
