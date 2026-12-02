@@ -190,6 +190,7 @@ python scripts/compare_results.py --robotwin-root $ROBOTWIN_ROOT --csv cmp.csv
 
 | 现象 | 处理 |
 |---|---|
+| `InvalidProxyStatus: proxy rejected connection: HTTP 403`，客户端一直 `[WAITING]` | 机器上设置了 `http_proxy` 或 `https_proxy`，websockets 把发往 localhost 的连接也交给了代理。本仓库的脚本会自动把本机地址加进 `no_proxy`；如果直接调用 RoboTwin 自带的脚本，需要先执行 `export no_proxy=localhost,127.0.0.1,::1 NO_PROXY=localhost,127.0.0.1,::1` |
 | `ModuleNotFoundError: vla_a` | 算法包没有装进策略环境，重新执行 `setup_policy_env.sh VLA_A` |
 | `XPolicyLab ... 不完整` | RoboTwin 下执行 `git submodule update --init --recursive XPolicyLab` |
 | `checkpoint not found` | `CKPT_NAME` 可以是绝对路径，也可以是 `VLA_X/checkpoints/` 下的目录名 |

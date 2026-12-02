@@ -20,6 +20,23 @@ ROBOTWIN_ROOT="$(cd "${ROBOTWIN_ROOT}" && pwd)"
 die() { echo -e "\033[31m[ERROR] $*\033[0m" >&2; exit 1; }
 info() { echo -e "\033[32m[INFO] $*\033[0m"; }
 
+# ---- 本机连接不走代理 ----
+# websockets>=14 会自动读取 http_proxy/https_proxy 等环境变量。云主机上配置了代理时，
+# 仿真客户端连 ws://localhost:<port> 的请求会被发给代理，代理会拒绝（HTTP 403）。
+# 这里把本机地址加进 no_proxy，子进程（策略服务、仿真客户端）都会继承这个设置；外网代理不受影响。
+# 如果策略服务在别的机器上，用 EXTRA_NO_PROXY=<ip> 把它的地址也加进来。
+_add_no_proxy() {  # 追加到逗号分隔列表，已存在的项不重复添加
+    local list="$1" item
+    IFS=',' read -r -a _items <<< "$2"
+    for item in "${_items[@]}"; do
+        [[ -z "${item}" || ",${list}," == *",${item},"* ]] || list="${list:+${list},}${item}"
+    done
+    echo "${list}"
+}
+_local_hosts="localhost,127.0.0.1,::1${EXTRA_NO_PROXY:+,${EXTRA_NO_PROXY}}"
+export no_proxy="$(_add_no_proxy "${no_proxy:-}" "${_local_hosts}")"
+export NO_PROXY="$(_add_no_proxy "${NO_PROXY:-}" "${_local_hosts}")"
+
 # load_algo VLA_A|VLA_B -> 设置 ALGO / ALGO_DIR / POLICY_ENV / CKPT_NAME / EVAL_CONFIG
 load_algo() {
     ALGO="${1:-}"
