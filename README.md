@@ -58,7 +58,10 @@ RoboTwin_Interface/
     ├── common.sh                    # 公共参数（两个算法共用，保证公平）
     ├── setup_policy_env.sh          # 建环境 + 装依赖 + 挂载适配器 + 自检
     ├── smoke_test.sh                # 不开仿真的链路测试（几秒）
-    ├── run_eval.sh                  # 正式评测（调用 RoboTwin 调度器）
+    ├── run_eval.sh                  # 正式评测，本地模式（调用 RoboTwin 调度器）
+    ├── serve_policy.sh              # 远程模式·策略机：启动常驻策略服务池
+    ├── run_eval_remote.sh           # 远程模式·仿真机：连接远程策略服务评测
+    ├── diagnose_render.sh           # 诊断 RoboTwin 渲染环境
     └── compare_results.py           # 汇总对比两个算法的成功率
 ```
 
@@ -185,6 +188,103 @@ python scripts/compare_results.py --robotwin-root $ROBOTWIN_ROOT --csv cmp.csv
 | 评测视频（如果开启） | 同上目录 |
 | 调度汇总（任务是否跑完） | `eval_result/multitask/<VLA_X>/<run_id>/summary.json` |
 | 每个任务的完整日志（服务端 + 客户端） | `eval_result/multitask/<VLA_X>/<run_id>/logs/<job>.log` |
+
+## 远程模式：策略机（A800）+ 仿真机（4090）
+
+A800 这类计算卡没有 RT core，也没装 NVIDIA 图形库，跑不了 RoboTwin 默认的光线追踪渲染。
+因此把两端拆开：**策略服务跑在 A800 上，RoboTwin 仿真跑在 4090 上**，两者通过 WebSocket 连接。
+
+```
+ 4090（仿真机）                                        A800（策略机）
+ ┌────────────────────────────────┐   SSH 隧道或直连   ┌─────────────────────────────────┐
+ │ conda: robotwin                │  ws://…:18080-…   │ conda: vla_a  serve_policy.sh   │
+ │ run_eval_remote.sh VLA_A ──────┼──────────────────▶│   端口 18080, 18081, …           │
+ │ run_eval_remote.sh VLA_B ──────┼──────────────────▶│ conda: vla_b  serve_policy.sh   │
+ │ 结果写在 4090 的 eval_result/   │                   │   端口 18180, 18181, …           │
+ └────────────────────────────────┘                   └─────────────────────────────────┘
+```
+
+| | 策略机（A800） | 仿真机（4090） |
+|---|---|---|
+| RoboTwin 代码 | 需要（用到其中的 XPolicyLab 和 `env_cfg`），不需要能渲染 | 需要，并且要能渲染 |
+| 策略环境 vla_a / vla_b | 需要 | **不需要** |
+| 本仓库 | 需要 | 需要 |
+| 初始化命令 | `setup_policy_env.sh VLA_X` | `setup_policy_env.sh VLA_X --link-only` |
+
+### R1. 仿真机（4090）初始化
+
+```bash
+# 安装 RoboTwin（按官方文档），然后先确认能渲染：
+conda activate robotwin && cd $ROBOTWIN_ROOT && python scripts/test_render.py   # 应输出 Render Well
+
+cd ~/RoboTwin_Interface
+export ROBOTWIN_ROOT=/path/to/RoboTwin ROBOTWIN_ENV=robotwin
+bash scripts/setup_policy_env.sh VLA_A --link-only
+bash scripts/setup_policy_env.sh VLA_B --link-only
+```
+
+`--link-only` 只挂载适配器，不建策略环境。调度器在仿真端仍然要用适配器里的
+`setup_eval_env_client.sh` 和 `deploy.yml`。
+
+### R2. 策略机（A800）启动策略服务
+
+前面已经执行过 `setup_policy_env.sh VLA_A/VLA_B`，这里直接启动。每个算法放在一个 tmux 会话里：
+
+```bash
+export ROBOTWIN_ROOT=/path/to/RoboTwin
+tmux new -s serve_a    # 会话里执行：
+bash scripts/serve_policy.sh VLA_A          # 默认：GPU 0，1 个服务，端口 18080
+tmux new -s serve_b
+bash scripts/serve_policy.sh VLA_B          # 默认：GPU 1，1 个服务，端口 18180
+```
+
+所有服务就绪后，脚本会**打印仿真机上应该执行的完整命令**（包括 SSH 隧道和端口列表）。
+脚本在前台运行；按 Ctrl+C 或者任一服务异常退出时，会关闭该算法的所有服务。
+日志在 `server_logs/<ALGO>_<时间>/`。
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `SERVE_GPU_IDS` | VLA_A=`0`，VLA_B=`1` | 逗号分隔，例如 `0,1` |
+| `INSTANCES_PER_GPU` | 1 | 每张卡上的服务数。服务总数决定仿真端最多能同时跑几个任务 |
+| `BASE_PORT` | VLA_A=18080，VLA_B=18180 | 端口依次递增，两个算法不会冲突 |
+| `BIND_HOST` | `127.0.0.1` | 默认只允许本机访问，配合 SSH 隧道使用。改成 `0.0.0.0` 可以直连，但服务**没有任何鉴权**，只能在可信内网中使用 |
+| `STARTUP_TIMEOUT` | 600 | 真实大模型加载慢时调大 |
+
+### R3. 仿真机（4090）连接并评测
+
+**方式一：SSH 隧道（推荐）。** 不需要开放 A800 的端口，流量经过加密。只要 4090 能 ssh 到 A800 就可以用。
+
+```bash
+# 4090 上，单独开一个终端保持运行（serve_policy.sh 会打印这条命令，复制即可）：
+ssh -N -L 18080:127.0.0.1:18080 -L 18180:127.0.0.1:18180 user@<A800的IP>
+
+# 另一个终端：
+POLICY_SERVER_IP=127.0.0.1 bash scripts/run_eval_remote.sh VLA_A --dry-run
+POLICY_SERVER_IP=127.0.0.1 bash scripts/run_eval_remote.sh VLA_A
+POLICY_SERVER_IP=127.0.0.1 bash scripts/run_eval_remote.sh VLA_B
+```
+
+**方式二：直连。** A800 启动服务时加 `BIND_HOST=0.0.0.0`，并在防火墙放行对应端口，然后执行
+`POLICY_SERVER_IP=<A800的IP> bash scripts/run_eval_remote.sh VLA_A`。
+
+关于 `run_eval_remote.sh`：
+- 端口列表用 `POLICY_SERVER_PORTS=18080,18081` 指定，默认只用 `BASE_PORT`。和 `serve_policy.sh` 打印的保持一致即可。
+- 开始前会逐个检查端口能否连通，连不上会直接报错并给出排查方向。
+- 会自动把 `POLICY_SERVER_IP` 加进 `no_proxy`，避免再出现代理 403。
+- 评测参数（`TEST_NUM`、`TASK_CONFIG`、`SEED`）和任务列表（`eval_configs/*.yml`）与本地模式共用。
+- 同时跑的任务数 = min(服务数, 4090 的 `gpu_ids` 数 × `jobs_per_gpu`)。
+- 结果写在 **4090** 的 `$ROBOTWIN_ROOT/eval_result/` 下，`compare_results.py` 也在 4090 上运行。
+
+### R4. 版本注意事项：一个服务能否服务多个任务
+
+XPolicyLab 从 2026-11-19 起，一个策略服务进程只服务一个评测任务，之后的任务连上来会被拒绝，报
+`This server belongs to another evaluation`。更早的版本（比如 A800 上现在的版本）没有这个限制，
+一个服务可以按顺序服务完所有任务，每个 episode 开始时都会 `reset()`。
+
+- 两个版本之间的 WebSocket 消息格式完全一致（已比对源码），所以 A800 的旧版服务和 4090 的新版客户端可以互通。
+  这个限制只取决于**策略机**上的版本。
+- `serve_policy.sh` 会检测策略机的版本：如果是新版，且服务数少于任务数，会提前给出警告。
+  解决办法是增加服务数，让服务数 ≥ 任务数；或者分批评测，每批之前重启 `serve_policy.sh`。
 
 ## 常见问题
 

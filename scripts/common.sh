@@ -44,10 +44,14 @@ load_algo() {
         VLA_A)
             : "${POLICY_ENV:=vla_a}"
             : "${CKPT_NAME:=vla_a_demo}"
+            : "${BASE_PORT:=18080}"     # 远程模式：VLA_A 的策略服务端口从 18080 起
+            : "${SERVE_GPU_IDS:=0}"     # 远程模式：策略机上 VLA_A 使用的 GPU
             ;;
         VLA_B)
             : "${POLICY_ENV:=vla_b}"
             : "${CKPT_NAME:=vla_b_demo}"
+            : "${BASE_PORT:=18180}"     # 与 VLA_A 错开，两个算法可以同时提供服务
+            : "${SERVE_GPU_IDS:=1}"
             ;;
         *)
             die "第一个参数必须是 VLA_A 或 VLA_B，收到: '${ALGO}'"
@@ -75,6 +79,26 @@ conda_on() {
 
 conda_env_exists() {
     conda env list | awk '{print $1}' | grep -x -- "$1" >/dev/null
+}
+
+# port_open HOST PORT [TIMEOUT_S]：纯 TCP 探测（不经过 HTTP 代理），不依赖 python/nc
+port_open() {
+    local host="$1" port="$2" t="${3:-3}"
+    if command -v timeout >/dev/null 2>&1; then
+        timeout "${t}" bash -c "exec 3<>/dev/tcp/${host}/${port}" 2>/dev/null
+    else
+        bash -c "exec 3<>/dev/tcp/${host}/${port}" 2>/dev/null
+    fi
+}
+
+# 统计调度配置里的任务数（tasks 下以 "  - " 开头的行）
+count_tasks() {
+    awk '/^tasks:/{f=1;next} f&&/^[^ #-]/{f=0} f&&/^[[:space:]]*-[[:space:]]*[A-Za-z0-9_]/{n++} END{print n+0}' "$1"
+}
+
+# 策略机上的 XPolicyLab 是否会把一个服务进程锁定到第一个 evaluation（2026-11-19 起的版本会）
+server_pins_evaluation() {
+    grep -q "belongs to another evaluation" "${ROBOTWIN_ROOT}/XPolicyLab/client_server/ws/model_server.py" 2>/dev/null
 }
 
 # ---- SAPIEN 3.0.0b1 的 EGL 检查 bug ----
@@ -110,7 +134,7 @@ for loc in (spec.submodule_search_locations or []) if spec else []:
         print(path)
         break
 PY
-)"
+)" || icd=""
     if [[ -n "${icd}" ]]; then
         export __EGL_VENDOR_LIBRARY_FILENAMES="${icd}"
         info "未找到 glvnd EGL 配置目录，使用 SAPIEN 自带的 ${icd}（规避 SAPIEN 3.0.0b1 的 bug）"
